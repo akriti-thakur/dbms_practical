@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f5f5f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .info-box {
+            background-color: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+
+        .info-box.warning {
+            background-color: #fff3e0;
+            border-left-color: #ff9800;
+        }
+
+        .info-box.danger {
+            background-color: #ffebee;
+            border-left-color: #f44336;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th {
+            background-color: #667eea;
+            color: white;
+            padding: 12px;
+            text-align: left;
+            font-weight: bold;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+
+        .status-active {
+            color: #4caf50;
+            font-weight: bold;
+        }
+
+        .status-expired {
+            color: #f44336;
+            font-weight: bold;
+        }
+
+        .button-group {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.95em;
+            transition: background-color 0.3s;
+        }
+
+        .btn-refresh {
+            background-color: #667eea;
+            color: white;
+        }
+
+        .btn-refresh:hover {
+            background-color: #5568d3;
+        }
+
+        .btn-cleanup {
+            background-color: #ff9800;
+            color: white;
+        }
+
+        .btn-cleanup:hover {
+            background-color: #f57c00;
+        }
+
+        .btn-home {
+            background-color: #333;
+            color: white;
+        }
+
+        .btn-home:hover {
+            background-color: #555;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #999;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 20px;
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Session Dashboard</h1>
+
+        <div id="currentSession" class="info-box"></div>
+
+        <div class="button-group">
+            <button class="btn-refresh" onclick="loadSessions()">🔄 Refresh Sessions</button>
+            <button class="btn-cleanup" onclick="runCleanup()">🧹 Run Cleanup</button>
+            <button class="btn-home" onclick="window.location.href='home.html'">← Back to Home</button>
+        </div>
+
+        <h2 style="margin-top: 30px; color: #333;">All Active Sessions</h2>
+        <div id="sessionsContainer" class="loading">
+            Loading sessions...
+        </div>
+    </div>
+
+    <script>
+        loadSessions();
+        setInterval(loadSessions, 5000); // Auto-refresh every 5 seconds
+
+        function loadSessions() {
+            // Show current user session
+            const sessionId = localStorage.getItem('session_id');
+            const user = JSON.parse(localStorage.getItem('user'));
+
+            if (user && sessionId) {
+                const currentBox = document.getElementById('currentSession');
+                currentBox.innerHTML = `<strong>Current User:</strong> ${user.name} | <strong>Session ID:</strong> ${sessionId.substring(0, 16)}... | <strong>Status:</strong> <span class="status-active">Active</span>`;
+            }
+
+            // Fetch all sessions from database
+            fetch('api/get_all_sessions.php')
+                .then(response => response.json())
+                .then(data => {
+                    displaySessions(data.sessions || []);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    document.getElementById('sessionsContainer').innerHTML = '<div class="empty">Error loading sessions</div>';
+                });
+        }
+
+        function displaySessions(sessions) {
+            const container = document.getElementById('sessionsContainer');
+
+            if (sessions.length === 0) {
+                container.innerHTML = '<div class="empty">No active sessions found</div>';
+                return;
+            }
+
+            let html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>User ID</th>
+                            <th>Session ID</th>
+                            <th>Login Time</th>
+                            <th>Expiry Time</th>
+                            <th>Time Left</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            sessions.forEach(session => {
+                const expiryDate = new Date(session.expiry_time);
+                const now = new Date();
+                const diff = expiryDate - now;
+                const secondsLeft = Math.floor(diff / 1000);
+                
+                let timeLeft = '';
+                if (secondsLeft <= 0) {
+                    timeLeft = 'Expired';
+                } else if (secondsLeft < 60) {
+                    timeLeft = `${secondsLeft}s`;
+                } else {
+                    const minutesLeft = Math.floor(secondsLeft / 60);
+                    const secsLeft = secondsLeft % 60;
+                    timeLeft = `${minutesLeft}m ${secsLeft}s`;
+                }
+
+                const statusClass = session.is_active && diff > 0 ? 'status-active' : 'status-expired';
+                const statusText = session.is_active && diff > 0 ? 'Active' : 'Expired';
+
+                html += `
+                    <tr>
+                        <td>${session.user_id}</td>
+                        <td>${session.session_id.substring(0, 16)}...</td>
+                        <td>${new Date(session.login_time).toLocaleString()}</td>
+                        <td>${new Date(session.expiry_time).toLocaleString()}</td>
+                        <td><strong>${timeLeft}</strong></td>
+                        <td><span class="${statusClass}">${statusText}</span></td>
+                    </tr>
+                `;
+            });
+
+            html += `
+                    </tbody>
+                </table>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        function runCleanup() {
+            fetch('api/session_cleanup.php')
+                .then(response => response.json())
+                .then(data => {
+                    alert(`Cleanup complete! ${data.affected_rows || 0} sessions deactivated.`);
+                    loadSessions();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Error running cleanup');
+                });
+        }
+    </script>
+</body>
+</html>
